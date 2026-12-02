@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { AssistMeBridge, AssistantStatus } from './src/native/AssistMeBridge';
 import { Colors } from './src/theme/colors';
+import { VoiceAssistantPanel } from './src/voice/VoiceAssistantPanel';
 
 const INITIAL_STATUS: AssistantStatus = {
   assistantEnabled: false,
@@ -22,6 +23,7 @@ const INITIAL_STATUS: AssistantStatus = {
 };
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<'companion' | 'voice'>('companion');
   const [status, setStatus] = useState<AssistantStatus>(INITIAL_STATUS);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
@@ -132,12 +134,57 @@ export default function App() {
           <View style={styles.headerTextWrap}>
             <Text style={styles.appTitle}>AssistMe</Text>
             <Text style={styles.appSubtitle}>
-              Your friendly call &amp; screen helper
+              Your friendly call, message &amp; voice helper
             </Text>
           </View>
         </View>
 
-        {/* 2. Assistant Status */}
+        {/* Feature Mode Switcher */}
+        <View style={styles.tabRow}>
+          <Pressable
+            onPress={() => setActiveTab('companion')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'companion' }}
+            style={[
+              styles.tabButton,
+              activeTab === 'companion' && styles.tabButtonActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabButtonText,
+                activeTab === 'companion' && styles.tabButtonTextActive,
+              ]}
+            >
+              📞  Call &amp; SMS
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveTab('voice')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'voice' }}
+            style={[
+              styles.tabButton,
+              activeTab === 'voice' && styles.tabButtonActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabButtonText,
+                activeTab === 'voice' && styles.tabButtonTextActive,
+              ]}
+            >
+              🎙️  Voice Helper
+            </Text>
+          </Pressable>
+        </View>
+
+        {activeTab === 'voice' ? (
+          <VoiceAssistantPanel />
+        ) : (
+          <>
+            {/* 2. Assistant Status */}
         <View
           style={[
             styles.statusCard,
@@ -310,6 +357,8 @@ export default function App() {
             💬  See How Message Check Looks
           </Text>
         </Pressable>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -652,5 +701,32 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     color: Colors.brandPrimary,
+  },
+  tabRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tabButton: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: Colors.surfaceBorder,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  tabButtonActive: {
+    backgroundColor: Colors.brandPrimary,
+    borderColor: Colors.brandPrimary,
+  },
+  tabButtonText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+  },
+  tabButtonTextActive: {
+    color: Colors.textOnColor,
   },
 });
