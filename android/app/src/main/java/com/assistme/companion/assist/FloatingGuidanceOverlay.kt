@@ -17,16 +17,18 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import com.assistme.companion.R
 
 /**
  * Visual Guidance Engine (Blueprint Section 5):
- * Renders a non-touch-blocking TYPE_ACCESSIBILITY_OVERLAY supporting all 4 animation states:
+ * Renders a non-touch-blocking TYPE_ACCESSIBILITY_OVERLAY supporting animation states:
  * 1. ATTENTION: gentle bouncing hand to catch attention
  * 2. SWIPE_DOWN: repeated downward swipe gesture from top-center
- * 3. POINT_TARGET: glides onto the exact Answer button and points/pulses
- * 4. COMPLETION: soft-green checkmark confirmation, then auto-dismisses
+ * 3. POINT_TARGET: glides onto the target button/toggle and points/pulses
+ * 4. DRAG_LEFT / DRAG_RIGHT: glides horizontally across a slider to demonstrate dragging
+ * 5. COMPLETION: soft-green checkmark confirmation, then auto-dismisses
  */
 class FloatingGuidanceOverlay(private val serviceContext: Context) {
 
@@ -35,6 +37,8 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
         ATTENTION,
         SWIPE_DOWN,
         POINT_TARGET,
+        DRAG_LEFT,
+        DRAG_RIGHT,
         COMPLETION
     }
 
@@ -173,6 +177,7 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
 
         when (state) {
             GuidanceState.ATTENTION -> {
+                restoreStandardDimensions(view, params)
                 val centerX = ((screenWidth - params.width) / 2).coerceAtLeast(0)
                 val topY = dpToPx(56f)
                 updatePositionIfNeeded(view, params, centerX, topY)
@@ -184,6 +189,7 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
             }
 
             GuidanceState.SWIPE_DOWN -> {
+                restoreStandardDimensions(view, params)
                 val centerX = ((screenWidth - params.width) / 2).coerceAtLeast(0)
                 val topY = dpToPx(52f)
                 updatePositionIfNeeded(view, params, centerX, topY)
@@ -196,6 +202,7 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
 
             GuidanceState.POINT_TARGET -> {
                 val rect = targetRect ?: return
+                restoreStandardDimensions(view, params)
                 val fingerTipOffsetX = dpToPx(48f)
                 val fingerTipOffsetY = dpToPx(24f)
                 val verticalPointOffset = dpToPx(8f)
@@ -212,7 +219,30 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
                 }
             }
 
+            GuidanceState.DRAG_LEFT, GuidanceState.DRAG_RIGHT -> {
+                val rect = targetRect ?: return
+                applyHorizontalDragDimensions(view, params)
+                val fingerTipOffsetX = params.width / 2
+                val fingerTipOffsetY = dpToPx(24f)
+                val targetX = (rect.centerX() - fingerTipOffsetX)
+                    .coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                val targetY = (rect.centerY() - fingerTipOffsetY)
+                    .coerceAtLeast(0)
+
+                updatePositionIfNeeded(view, params, targetX, targetY)
+                if (currentState != state || lastTargetRect != rect) {
+                    currentState = state
+                    lastTargetRect = Rect(rect)
+                    startHorizontalDragAnimation(
+                        root = view,
+                        moveLeft = (state == GuidanceState.DRAG_LEFT),
+                        sliderWidthPx = rect.width()
+                    )
+                }
+            }
+
             GuidanceState.COMPLETION -> {
+                restoreStandardDimensions(view, params)
                 if (currentState != GuidanceState.COMPLETION) {
                     currentState = GuidanceState.COMPLETION
                     lastTargetRect = null
@@ -250,7 +280,10 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
         hand.visibility = View.VISIBLE
         pulse.visibility = View.VISIBLE
         hand.alpha = 1f
+        hand.translationX = 0f
         hand.translationY = 0f
+        pulse.alpha = 1f
+        pulse.translationX = 0f
         pulse.translationY = 0f
 
         val bounce = ObjectAnimator.ofFloat(hand, View.TRANSLATION_Y, 0f, dpToPx(12f).toFloat()).apply {
@@ -285,6 +318,8 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
         badge?.visibility = View.GONE
         hand.visibility = View.VISIBLE
         pulse.visibility = View.VISIBLE
+        hand.translationX = 0f
+        pulse.translationX = 0f
         pulse.scaleX = 1f
         pulse.scaleY = 1f
 
@@ -329,6 +364,8 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
         hand.visibility = View.VISIBLE
         pulse.visibility = View.VISIBLE
         hand.alpha = 1f
+        hand.translationX = 0f
+        pulse.translationX = 0f
         pulse.translationY = 0f
 
         val bouncePx = dpToPx(12f).toFloat()
@@ -389,6 +426,101 @@ class FloatingGuidanceOverlay(private val serviceContext: Context) {
         currentAnimator = AnimatorSet().apply {
             playTogether(scaleX, scaleY, fadeIn)
             start()
+        }
+    }
+
+    private fun startHorizontalDragAnimation(
+        root: View,
+        moveLeft: Boolean,
+        sliderWidthPx: Int
+    ) {
+        currentAnimator?.cancel()
+        val hand = root.findViewById<ImageView>(R.id.ivGuidanceHand) ?: return
+        val pulse = root.findViewById<View>(R.id.viewTapPulse) ?: return
+        val badge = root.findViewById<View>(R.id.completionBadge)
+
+        badge?.visibility = View.GONE
+        hand.visibility = View.VISIBLE
+        pulse.visibility = View.VISIBLE
+        hand.translationY = 0f
+        pulse.translationY = 0f
+        pulse.scaleX = 1f
+        pulse.scaleY = 1f
+
+        val halfTravel = minOf(
+            dpToPx(44f).toFloat(),
+            maxOf(dpToPx(24f).toFloat(), sliderWidthPx * 0.22f)
+        )
+        val startX = if (moveLeft) halfTravel else -halfTravel
+        val endX = if (moveLeft) -halfTravel else halfTravel
+
+        val handMove = ObjectAnimator.ofFloat(hand, View.TRANSLATION_X, startX, endX).apply {
+            duration = 1150L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            interpolator = AccelerateDecelerateInterpolator()
+        }
+        val handAlpha = ObjectAnimator.ofFloat(hand, View.ALPHA, 1f, 1f, 0.25f).apply {
+            duration = 1150L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+        }
+        val pulseMove = ObjectAnimator.ofFloat(pulse, View.TRANSLATION_X, startX, endX).apply {
+            duration = 1150L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            interpolator = AccelerateDecelerateInterpolator()
+        }
+        val pulseAlpha = ObjectAnimator.ofFloat(pulse, View.ALPHA, 0.9f, 0.9f, 0.1f).apply {
+            duration = 1150L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+        }
+
+        currentAnimator = AnimatorSet().apply {
+            playTogether(handMove, handAlpha, pulseMove, pulseAlpha)
+            start()
+        }
+    }
+
+    private fun restoreStandardDimensions(root: View, params: WindowManager.LayoutParams) {
+        val standardW = dpToPx(96f)
+        val hand = root.findViewById<ImageView>(R.id.ivGuidanceHand)
+        if (hand != null) {
+            val lp = hand.layoutParams as? FrameLayout.LayoutParams
+            val standardMargin = dpToPx(21f)
+            if (lp != null && lp.marginStart != standardMargin) {
+                lp.marginStart = standardMargin
+                hand.layoutParams = lp
+            }
+        }
+        if (params.width != standardW) {
+            params.width = standardW
+            try {
+                windowManager.updateViewLayout(root, params)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun applyHorizontalDragDimensions(root: View, params: WindowManager.LayoutParams) {
+        val wideW = dpToPx(184f)
+        val hand = root.findViewById<ImageView>(R.id.ivGuidanceHand)
+        if (hand != null) {
+            val lp = hand.layoutParams as? FrameLayout.LayoutParams
+            // Offset marginStart by half the extra width (44dp) so fingertip aligns with width / 2.
+            val wideMargin = dpToPx(65f)
+            if (lp != null && lp.marginStart != wideMargin) {
+                lp.marginStart = wideMargin
+                hand.layoutParams = lp
+            }
+        }
+        if (params.width != wideW) {
+            params.width = wideW
+            try {
+                windowManager.updateViewLayout(root, params)
+            } catch (_: Exception) {
+            }
         }
     }
 

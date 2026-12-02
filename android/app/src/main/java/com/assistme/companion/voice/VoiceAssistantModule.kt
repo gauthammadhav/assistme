@@ -6,6 +6,7 @@ import android.os.Build
 import com.assistme.companion.voice.actions.DeviceActionDispatcher
 import com.assistme.companion.voice.guidance.GuidanceDispatcher
 import com.assistme.companion.voice.guidance.GuidanceRequest
+import com.assistme.companion.voice.guidance.VoiceGuidanceCoordinator
 import com.assistme.companion.voice.intent.CommandParser
 import com.assistme.companion.voice.intent.IntentValidator
 import com.assistme.companion.voice.models.ActionResult
@@ -34,6 +35,7 @@ class VoiceAssistantModule(
     private val reactContext: ReactApplicationContext
 ) : ReactContextBaseJavaModule(reactContext),
     VoiceSessionManager.Listener,
+    VoiceGuidanceCoordinator.OutcomeListener,
     LifecycleEventListener,
     PermissionListener {
 
@@ -41,6 +43,7 @@ class VoiceAssistantModule(
         const val NAME = "VoiceAssistantModule"
         private const val EVENT_VOICE_STATE_CHANGED = "VoiceSessionStateChanged"
         private const val EVENT_RECORDING_AUTO_STOPPED = "VoiceRecordingAutoStopped"
+        private const val EVENT_GUIDANCE_COMPLETED = "VoiceGuidanceCompleted"
         private const val REQ_CODE_RECORD_AUDIO = 4201
         private const val REQ_CODE_BLUETOOTH_CONNECT = 4202
     }
@@ -54,6 +57,7 @@ class VoiceAssistantModule(
 
     init {
         sessionManager.addListener(this)
+        GuidanceDispatcher.sharedOutcomeListener = this
         reactContext.addLifecycleEventListener(this)
     }
 
@@ -61,6 +65,9 @@ class VoiceAssistantModule(
 
     override fun invalidate() {
         reactContext.removeLifecycleEventListener(this)
+        if (GuidanceDispatcher.sharedOutcomeListener === this) {
+            GuidanceDispatcher.sharedOutcomeListener = null
+        }
         sessionManager.removeListener(this)
         sessionManager.release()
         uploadExecutor.shutdownNow()
@@ -400,6 +407,18 @@ class VoiceAssistantModule(
 
     override fun onVoiceStateChanged(snapshot: VoiceSessionSnapshot) {
         emitEvent(EVENT_VOICE_STATE_CHANGED, snapshotToMap(snapshot))
+    }
+
+    override fun onGuidanceCompleted(guidanceId: String, verified: Boolean, messageMl: String) {
+        if (sessionManager.getSnapshot().state == VoiceState.AWAITING_USER_GUIDANCE) {
+            sessionManager.transitionState(VoiceState.IDLE)
+        }
+        val payload = Arguments.createMap().apply {
+            putString("guidance_id", guidanceId)
+            putBoolean("verified", verified)
+            putString("message_ml", messageMl)
+        }
+        emitEvent(EVENT_GUIDANCE_COMPLETED, payload)
     }
 
     override fun onRecordingAutoStopped(sessionId: String, result: AudioRecorder.StopResult) {

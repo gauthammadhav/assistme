@@ -7,6 +7,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.assistme.companion.assist.messaging.MessageClassifier
 import com.assistme.companion.assist.messaging.RuleBasedMessageClassifier
+import com.assistme.companion.voice.guidance.GuidanceDispatcher
+import com.assistme.companion.voice.guidance.VoiceGuidanceCoordinator
 
 /**
  * Context Monitoring Engine (AccessibilityService):
@@ -31,6 +33,7 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
     private lateinit var messageOverlay: FloatingMessageOverlay
     private lateinit var decisionEngine: ContextDecisionEngine
     private lateinit var callMonitor: CallStateMonitor
+    private lateinit var voiceGuidanceCoordinator: VoiceGuidanceCoordinator
     private val messageClassifier: MessageClassifier = RuleBasedMessageClassifier()
 
     private var lastContentScanTimeMs = 0L
@@ -43,11 +46,20 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
         overlay = FloatingGuidanceOverlay(this)
         messageOverlay = FloatingMessageOverlay(this)
         decisionEngine = ContextDecisionEngine(overlay)
+        voiceGuidanceCoordinator = VoiceGuidanceCoordinator(
+            service = this,
+            overlay = overlay,
+            isCallGuidanceActive = { latestCallState == CallStateMonitor.CallState.RINGING }
+        )
+        GuidanceDispatcher.registerCoordinator(voiceGuidanceCoordinator)
         MessageSelectionInspector.onMessageExtracted = { extracted ->
             handleExtractedSms(extracted)
         }
         callMonitor = CallStateMonitor(this) { state ->
             latestCallState = state
+            if (state == CallStateMonitor.CallState.RINGING && ::voiceGuidanceCoordinator.isInitialized) {
+                voiceGuidanceCoordinator.cancel(notifyIncomplete = false)
+            }
             decisionEngine.onCallStateChanged(state)
             if (state == CallStateMonitor.CallState.RINGING) {
                 evaluateCurrentWindows(forceShadeScan = true)
@@ -67,6 +79,12 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 evaluateCurrentWindows(forceShadeScan = true)
+                if (::voiceGuidanceCoordinator.isInitialized && voiceGuidanceCoordinator.isGuiding()) {
+                    voiceGuidanceCoordinator.onAccessibilityTreeChanged(
+                        windows = windows ?: emptyList(),
+                        activeWindowRoot = rootInActiveWindow
+                    )
+                }
                 if (AssistantState.assistantEnabled) {
                     MessageSelectionInspector.handleWindowOrContentChanged(
                         event = event,
@@ -83,6 +101,12 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
                         lastContentScanTimeMs = now
                         evaluateCurrentWindows(forceShadeScan = true)
                     }
+                }
+                if (::voiceGuidanceCoordinator.isInitialized && voiceGuidanceCoordinator.isGuiding()) {
+                    voiceGuidanceCoordinator.onAccessibilityTreeChanged(
+                        windows = windows ?: emptyList(),
+                        activeWindowRoot = rootInActiveWindow
+                    )
                 }
                 if (AssistantState.assistantEnabled) {
                     MessageSelectionInspector.handleWindowOrContentChanged(
@@ -112,6 +136,8 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
     }
 
     override fun onDestroy() {
+        GuidanceDispatcher.registerCoordinator(null)
+        if (::voiceGuidanceCoordinator.isInitialized) voiceGuidanceCoordinator.cancel(notifyIncomplete = false)
         MessageSelectionInspector.onMessageExtracted = null
         MessageSelectionInspector.resetSession()
         if (::messageOverlay.isInitialized) messageOverlay.hideImmediate()

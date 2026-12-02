@@ -21,6 +21,22 @@ class GuidanceDispatcher(
 
     companion object {
         private const val TAG = "AssistMeVoice"
+
+        @Volatile
+        var sharedCoordinator: VoiceGuidanceCoordinator? = null
+            private set
+
+        @Volatile
+        var sharedOutcomeListener: VoiceGuidanceCoordinator.OutcomeListener? = null
+            set(value) {
+                field = value
+                sharedCoordinator?.outcomeListener = value
+            }
+
+        fun registerCoordinator(coordinator: VoiceGuidanceCoordinator?) {
+            sharedCoordinator = coordinator
+            coordinator?.outcomeListener = sharedOutcomeListener
+        }
     }
 
     interface GuidanceRenderer {
@@ -191,8 +207,25 @@ class GuidanceDispatcher(
         actionId: ActionRegistry.ActionId
     ): GuidanceDispatchResult {
         val request = buildRequest(command, actionId)
-        val activeRenderer = renderer
-        val dispatched = if (activeRenderer != null && activeRenderer.canRender()) {
+        val activeRenderer = renderer ?: sharedCoordinator
+        if (activeRenderer == null) {
+            Log.i(TAG, "GUIDANCE_REQUIRES_ACCESSIBILITY | id=${request.guidanceId}")
+            return GuidanceDispatchResult(
+                guidanceRequest = request,
+                actionResult = ActionResult(
+                    commandId = command.commandId,
+                    status = ActionStatus.PERMISSION_REQUIRED,
+                    action = actionId.name,
+                    executionType = ExecutionType.GUIDANCE,
+                    verified = false,
+                    messageMl = "കൈ കൊണ്ട് സ്ക്രീനിൽ കാണിച്ചു തരാൻ Screen Helper Access ഓൺ ആക്കണം.",
+                    missingPermission = "ACCESSIBILITY_SERVICE"
+                ),
+                dispatchedToOverlay = false
+            )
+        }
+
+        val dispatched = if (activeRenderer.canRender()) {
             activeRenderer.render(request)
         } else {
             false

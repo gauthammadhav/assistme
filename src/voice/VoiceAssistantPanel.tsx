@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AssistMeBridge } from '../native/AssistMeBridge';
 import {
   ActionResult,
   AssistanceMode,
@@ -243,6 +244,22 @@ export function VoiceAssistantPanel() {
       }
     });
 
+    const unsubGuidance = VoiceAssistantBridge.subscribeToGuidanceCompleted((event) => {
+      if (event.verified) {
+        setResponseMl(event.message_ml);
+        setActionResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: 'SUCCESS',
+                verified: true,
+                message_ml: event.message_ml,
+              }
+            : prev,
+        );
+      }
+    });
+
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         void refreshPermissions();
@@ -252,6 +269,7 @@ export function VoiceAssistantPanel() {
     return () => {
       unsubState();
       unsubAutoStop();
+      unsubGuidance();
       appStateSub.remove();
       void VoiceAssistantBridge.cancelSession();
     };
@@ -579,6 +597,20 @@ export function VoiceAssistantPanel() {
             >
               <Text style={styles.inlineActionBtnText}>
                 Allow Bluetooth Access
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {actionResult?.missing_permission === 'ACCESSIBILITY_SERVICE' ? (
+            <Pressable
+              onPress={() => void AssistMeBridge.openAccessibilitySettings()}
+              style={({ pressed }) => [
+                styles.inlineActionBtn,
+                pressed && styles.inlineActionBtnPressed,
+              ]}
+            >
+              <Text style={styles.inlineActionBtnText}>
+                Enable Screen Helper Access
               </Text>
             </Pressable>
           ) : null}

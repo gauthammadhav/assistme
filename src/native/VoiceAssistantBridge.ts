@@ -143,6 +143,12 @@ export interface NativeTranscribeResponse {
   status: 'SUCCESS';
 }
 
+export interface GuidanceCompletedEvent {
+  guidance_id: string;
+  verified: boolean;
+  message_ml: string;
+}
+
 export interface AutoStopRecordingEvent {
   sessionId: string;
   success: boolean;
@@ -347,6 +353,17 @@ export const VoiceAssistantBridge = {
     const emitter = new NativeEventEmitter(NativeModules.VoiceAssistantModule);
     const sub = emitter.addListener('VoiceRecordingAutoStopped', (event) =>
       onAutoStop(event as AutoStopRecordingEvent),
+    );
+    return () => sub.remove();
+  },
+
+  subscribeToGuidanceCompleted(
+    onComplete: (event: GuidanceCompletedEvent) => void,
+  ): () => void {
+    if (!NativeVoiceAssistant) return () => {};
+    const emitter = new NativeEventEmitter(NativeModules.VoiceAssistantModule);
+    const sub = emitter.addListener('VoiceGuidanceCompleted', (event) =>
+      onComplete(event as GuidanceCompletedEvent),
     );
     return () => sub.remove();
   },
