@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="96dp"
+    android:layout_height="152dp">
+
+    <View
+        android:id="@+id/viewTapPulse"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_tap_pulse" />
+
+    <ImageView
+        android:id="@+id/ivGuidanceHand"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="21dp"
+        android:layout_marginTop="17dp"
+        android:contentDescription="Guiding hand"
+        android:src="@drawable/ic_hand_pointer" />
+
+    <FrameLayout
+        android:id="@+id/completionBadge"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_success_badge"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:contentDescription="Call answered"
+            android:src="@drawable/ic_check_mark" />
+    </FrameLayout>
+
+</FrameLayout>

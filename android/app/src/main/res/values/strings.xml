@@ -1,0 +1,5 @@
+<resources>
+  <string name="app_name">AssistMe</string>
+  <string name="accessibility_service_label">AssistMe Call Helper</string>
+  <string name="accessibility_service_description">Watches when you leave an incoming call screen so AssistMe can show a friendly guiding hand on your screen.</string>
+</resources>
