@@ -5,6 +5,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import com.assistme.companion.assist.messaging.MessageClassifier
+import com.assistme.companion.assist.messaging.RuleBasedMessageClassifier
 
 /**
  * Context Monitoring Engine (AccessibilityService):
@@ -26,8 +28,10 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
     }
 
     private lateinit var overlay: FloatingGuidanceOverlay
+    private lateinit var messageOverlay: FloatingMessageOverlay
     private lateinit var decisionEngine: ContextDecisionEngine
     private lateinit var callMonitor: CallStateMonitor
+    private val messageClassifier: MessageClassifier = RuleBasedMessageClassifier()
 
     private var lastContentScanTimeMs = 0L
     private var lastWindowLog = ""
@@ -37,7 +41,11 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
     override fun onServiceConnected() {
         super.onServiceConnected()
         overlay = FloatingGuidanceOverlay(this)
+        messageOverlay = FloatingMessageOverlay(this)
         decisionEngine = ContextDecisionEngine(overlay)
+        MessageSelectionInspector.onMessageExtracted = { extracted ->
+            handleExtractedSms(extracted)
+        }
         callMonitor = CallStateMonitor(this) { state ->
             latestCallState = state
             decisionEngine.onCallStateChanged(state)
@@ -59,6 +67,14 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 evaluateCurrentWindows(forceShadeScan = true)
+                if (AssistantState.assistantEnabled) {
+                    MessageSelectionInspector.handleWindowOrContentChanged(
+                        event = event,
+                        activeWindowRoot = rootInActiveWindow,
+                        windows = windows ?: emptyList(),
+                        screenHeightPx = resources.displayMetrics.heightPixels
+                    )
+                }
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 if (latestCallState == CallStateMonitor.CallState.RINGING) {
@@ -67,6 +83,25 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
                         lastContentScanTimeMs = now
                         evaluateCurrentWindows(forceShadeScan = true)
                     }
+                }
+                if (AssistantState.assistantEnabled) {
+                    MessageSelectionInspector.handleWindowOrContentChanged(
+                        event = event,
+                        activeWindowRoot = rootInActiveWindow,
+                        windows = windows ?: emptyList(),
+                        screenHeightPx = resources.displayMetrics.heightPixels
+                    )
+                }
+            }
+            AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> {
+                if (AssistantState.assistantEnabled &&
+                    event.packageName?.toString() == MessageSelectionInspector.GOOGLE_MESSAGES_PACKAGE
+                ) {
+                    MessageSelectionInspector.handleLongClick(
+                        event = event,
+                        activeWindowRoot = rootInActiveWindow,
+                        screenHeightPx = resources.displayMetrics.heightPixels
+                    )
                 }
             }
         }
@@ -77,6 +112,9 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
     }
 
     override fun onDestroy() {
+        MessageSelectionInspector.onMessageExtracted = null
+        MessageSelectionInspector.resetSession()
+        if (::messageOverlay.isInitialized) messageOverlay.hideImmediate()
         if (::callMonitor.isInitialized) callMonitor.stop()
         if (::decisionEngine.isInitialized) decisionEngine.destroy()
         if (AssistantState.commandHandler === this) {
@@ -88,6 +126,12 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
 
     override fun onAssistantEnabledChanged(enabled: Boolean) {
         if (!::decisionEngine.isInitialized) return
+        if (!enabled) {
+            MessageSelectionInspector.resetSession()
+            if (::messageOverlay.isInitialized) {
+                messageOverlay.hideImmediate()
+            }
+        }
         decisionEngine.setAssistantEnabled(enabled)
         if (enabled) {
             callMonitor.start()
@@ -105,6 +149,28 @@ class AssistAccessibilityService : AccessibilityService(), AssistantState.Servic
         if (::overlay.isInitialized) {
             overlay.showPreviewSequence()
         }
+    }
+
+    override fun onPreviewMessageCard() {
+        if (!::messageOverlay.isInitialized) return
+        val sampleResult = messageClassifier.classify(
+            "Your bank account will be blocked today. Update your KYC immediately using this link."
+        )
+        messageOverlay.showClassification(sampleResult)
+    }
+
+    private fun handleExtractedSms(extracted: MessageSelectionInspector.ExtractedSmsEvent) {
+        if (!AssistantState.assistantEnabled || !::messageOverlay.isInitialized) return
+        val text = extracted.text.trim()
+        if (text.isEmpty()) return
+
+        val result = messageClassifier.classify(text)
+        Log.i(
+            TAG,
+            "MESSAGE_CLASSIFIED | trigger=${extracted.trigger} | importance=${result.importance} | " +
+                "security=${result.security} | confidence=${result.confidence} | reasons=${result.reasons.size}"
+        )
+        messageOverlay.showClassification(result)
     }
 
     private fun evaluateCurrentWindows(forceShadeScan: Boolean) {

@@ -5,6 +5,7 @@ export interface AssistantStatus {
   phonePermissionGranted: boolean;
   accessibilityEnabled: boolean;
   guidanceVisible: boolean;
+  messageCardVisible: boolean;
 }
 
 interface AssistMeNativeInterface {
@@ -14,6 +15,7 @@ interface AssistMeNativeInterface {
   requestPhonePermission(): Promise<boolean>;
   openAccessibilitySettings(): Promise<void>;
   previewGuidance(): Promise<void>;
+  previewMessageCard(): Promise<void>;
 }
 
 const NativeAssistMe: AssistMeNativeInterface | undefined = NativeModules.AssistMeModule;
@@ -23,6 +25,7 @@ const fallbackStatus: AssistantStatus = {
   phonePermissionGranted: false,
   accessibilityEnabled: false,
   guidanceVisible: false,
+  messageCardVisible: false,
 };
 
 export const AssistMeBridge = {
@@ -58,6 +61,11 @@ export const AssistMeBridge = {
   async previewGuidance(): Promise<void> {
     if (!NativeAssistMe) return;
     return NativeAssistMe.previewGuidance();
+  },
+
+  async previewMessageCard(): Promise<void> {
+    if (!NativeAssistMe) return;
+    return NativeAssistMe.previewMessageCard();
   },
 
   subscribeToStatus(onChange: (status: AssistantStatus) => void): () => void {

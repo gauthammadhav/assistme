@@ -20,6 +20,7 @@ object AssistantState {
         fun onAssistantEnabledChanged(enabled: Boolean)
         fun onPhonePermissionGranted()
         fun onPreviewGuidance()
+        fun onPreviewMessageCard()
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -35,6 +36,10 @@ object AssistantState {
 
     @Volatile
     var guidanceVisible: Boolean = false
+        private set
+
+    @Volatile
+    var messageCardVisible: Boolean = false
         private set
 
     @Volatile
@@ -69,6 +74,12 @@ object AssistantState {
         notifyListeners()
     }
 
+    fun setMessageCardVisible(visible: Boolean) {
+        if (messageCardVisible == visible) return
+        messageCardVisible = visible
+        notifyListeners()
+    }
+
     fun notifyPhonePermissionGranted() {
         Log.i(TAG, "READ_PHONE_STATE permission granted")
         commandHandler?.onPhonePermissionGranted()
@@ -78,6 +89,11 @@ object AssistantState {
     fun requestPreviewGuidance() {
         Log.i(TAG, "Guidance preview requested")
         commandHandler?.onPreviewGuidance()
+    }
+
+    fun requestPreviewMessageCard() {
+        Log.i(TAG, "Message card preview requested")
+        commandHandler?.onPreviewMessageCard()
     }
 
     private fun notifyListeners() {

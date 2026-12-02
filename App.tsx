@@ -18,6 +18,7 @@ const INITIAL_STATUS: AssistantStatus = {
   phonePermissionGranted: false,
   accessibilityEnabled: false,
   guidanceVisible: false,
+  messageCardVisible: false,
 };
 
 export default function App() {
@@ -99,6 +100,15 @@ export default function App() {
     await AssistMeBridge.previewGuidance();
   };
 
+  const handlePreviewMessageCard = async () => {
+    if (!status.accessibilityEnabled) {
+      setFeedbackBanner('Turn on Screen Helper Access first to preview the message check card.');
+      return;
+    }
+    setFeedbackBanner(null);
+    await AssistMeBridge.previewMessageCard();
+  };
+
   const topSafePadding =
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 12 : 16;
 
@@ -166,8 +176,8 @@ export default function App() {
 
           <Text style={styles.statusDescription}>
             {status.assistantEnabled
-              ? 'If you leave an incoming call screen by mistake, a guiding hand will show you how to answer.'
-              : 'Tap Start Assistance below whenever you want help finding missed incoming call screens.'}
+              ? 'Call help is active, and you can long-press any text in Google Messages to check if it is important or suspicious.'
+              : 'Tap Start Assistance below to get help with incoming calls and checking text messages in Google Messages.'}
           </Text>
         </View>
 
@@ -265,14 +275,14 @@ export default function App() {
 
           <PermissionRow
             title="Screen Helper Access"
-            description="Lets AssistMe show the guiding hand over other apps."
+            description="Lets AssistMe show call guidance and check long-pressed messages over Google Messages on your device."
             granted={status.accessibilityEnabled}
             actionLabel="Open Settings"
             onPress={handleAccessibilitySettings}
           />
         </View>
 
-        {/* Optional Gentle Preview */}
+        {/* Optional Gentle Previews */}
         <Pressable
           onPress={handlePreviewHand}
           accessibilityRole="button"
@@ -284,6 +294,20 @@ export default function App() {
         >
           <Text style={styles.previewButtonText}>
             👆  See How the Guiding Hand Looks
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={handlePreviewMessageCard}
+          accessibilityRole="button"
+          accessibilityLabel="Preview Message Check Card"
+          style={({ pressed }) => [
+            styles.previewButton,
+            pressed && styles.previewButtonPressed,
+          ]}
+        >
+          <Text style={styles.previewButtonText}>
+            💬  See How Message Check Looks
           </Text>
         </Pressable>
       </ScrollView>

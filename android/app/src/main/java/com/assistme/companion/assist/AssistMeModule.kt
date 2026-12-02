@@ -108,6 +108,12 @@ class AssistMeModule(
         promise.resolve(null)
     }
 
+    @ReactMethod
+    fun previewMessageCard(promise: Promise) {
+        AssistantState.requestPreviewMessageCard()
+        promise.resolve(null)
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
@@ -142,6 +148,7 @@ class AssistMeModule(
             putBoolean("phonePermissionGranted", isPhonePermissionGranted())
             putBoolean("accessibilityEnabled", isAccessibilityEnabled())
             putBoolean("guidanceVisible", AssistantState.guidanceVisible)
+            putBoolean("messageCardVisible", AssistantState.messageCardVisible)
         }
     }
 
